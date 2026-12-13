@@ -1,0 +1,143 @@
+# Signs list/themes.payload.json into themes.json with the theme signing key,
+# checks the signed list the way HolyArrs does, and shreds the key.
+# Upload to themes.holyarrs.com stays off until that site exists; the step is
+# below, disabled, to match the plugins publish flow.
+name: HolyArrs Themes - Sign the list
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_ref:
+        description: HolyArrs release tag (for example 1.4.0) or a full commit on HolyArrs main or a release/* branch, for the signing tool and the pinned keys
+        required: true
+
+permissions:
+  contents: read
+
+# One list change at a time, so two runs never sign the same counter.
+concurrency:
+  group: theme-lists
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main'
+    # GitHub-hosted only: the key file must never land on a runner that is kept.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Settings > Environments > theme-signing allows only main and holds the
+    # key (it has no passphrase) as an environment secret, never a repo secret.
+    environment:
+      name: theme-signing
+      deployment: false   # keep the key protected, no public deployment record
+    permissions:
+      contents: read
+    steps:
+      - name: Check the inputs
+        id: check
+        env:
+          IN_REF: ${{ inputs.app_ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$IN_REF" =~ ^[0-9a-f]{40}$ ]]; then
+            # A full commit is used only when it is on HolyArrs main or a release branch.
+            OK=
+            for b in main $(gh api "repos/HolyArrs/HolyArrs/branches?per_page=100" --jq '.[].name | select(startswith("release/"))'); do
+              ST=$(gh api "repos/HolyArrs/HolyArrs/compare/$IN_REF...$b" --jq .status 2>/dev/null || true)
+              if [ "$ST" = ahead ] || [ "$ST" = identical ]; then OK=1; break; fi
+            done
+            [ -n "$OK" ] || { echo "commit $IN_REF is not on HolyArrs main or a release branch"; exit 1; }
+            SHA=$IN_REF
+          else
+            [[ "$IN_REF" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "app_ref must be a release tag like 1.4.0 or a full commit"; exit 1; }
+            # Pin the tag to its commit so a moved tag can't swap the code mid-run.
+            SHA=$(git ls-remote https://github.com/HolyArrs/HolyArrs "refs/tags/$IN_REF^{}" | cut -f1)
+            [ -n "$SHA" ] || SHA=$(git ls-remote https://github.com/HolyArrs/HolyArrs "refs/tags/$IN_REF" | cut -f1)
+            [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "tag $IN_REF not found"; exit 1; }
+          fi
+          echo "app_sha=$SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Get this repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: list
+          persist-credentials: false
+      - name: Get the HolyArrs source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: HolyArrs/HolyArrs
+          ref: ${{ steps.check.outputs.app_sha }}
+          path: holyarrs
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: holyarrs/go.mod
+          cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Check the packs and the list are built
+        run: python list/.github/scripts/build.py --check
+      - name: Build the signing tool
+        env:
+          GOTOOLCHAIN: local
+          GOFLAGS: -mod=readonly
+        run: go build -C holyarrs -trimpath -o "$RUNNER_TEMP/pluginkey" ./app/backend/tools/pluginkey
+
+      - name: Write the signing key to a private temp file
+        env:
+          THEME_SIGNING_KEY: ${{ secrets.THEME_SIGNING_KEY }}
+        run: |
+          [ -n "$THEME_SIGNING_KEY" ] || { echo "THEME_SIGNING_KEY is not set in the theme-signing environment"; exit 1; }
+          umask 077
+          mkdir -p "$RUNNER_TEMP/sk"
+          printf '%s\n' "$THEME_SIGNING_KEY" > "$RUNNER_TEMP/sk/theme-signing.key"
+
+      - name: Sign the list
+        run: |
+          OUT="$RUNNER_TEMP/site"
+          mkdir -p "$OUT"
+          "$RUNNER_TEMP/pluginkey" sign -key "$RUNNER_TEMP/sk/theme-signing.key" -kind themes \
+            -in list/list/themes.payload.json -out "$OUT/themes.json"
+          cp -r list/list/themes list/list/stats.json "$OUT/"
+
+      - name: Remove the signing key
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/sk/theme-signing.key" ]; then shred -u "$RUNNER_TEMP/sk/theme-signing.key"; fi
+          rm -rf "$RUNNER_TEMP/sk"
+
+      - name: Check the signed list
+        run: |
+          OUT="$RUNNER_TEMP/site"
+          # Signed with the key the app pins for themes.
+          "$RUNNER_TEMP/pluginkey" verify -pub holyarrs/deploy/release/themes/keys/main.pub -in "$OUT/themes.json"
+          # The signed bytes are the payload, and every pack matches its entry.
+          python3 - "$OUT" list/list/themes.payload.json <<'PY'
+          import base64, hashlib, json, os, sys
+          out, payload_path = sys.argv[1], sys.argv[2]
+          signed = json.load(open(os.path.join(out, "themes.json")))
+          payload = base64.b64decode(signed["payload"])
+          if payload != open(payload_path, "rb").read():
+              sys.exit("the signed payload is not themes.payload.json")
+          p = json.loads(payload)
+          if p.get("kind") != "themes" or not p.get("entries"):
+              sys.exit("not a themes list")
+          for e in p["entries"]:
+              f = os.path.join(out, "themes", f"{e['id']}-{e['version']}.theme")
+              b = open(f, "rb").read()
+              if hashlib.sha256(b).hexdigest() != e["sha256"] or len(b) != e["size"]:
+                  sys.exit(f"{f} does not match its entry")
+          print(f"OK: counter {p['counter']}, {len(p['entries'])} packs")
+          PY
+
+      # Disabled until themes.holyarrs.com exists; then mirror the plugins
+      # publish flow (R2 upload, live check, recorded state).
+      - name: Upload to R2 (off until themes.holyarrs.com exists)
+        if: ${{ false }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+        run: echo "upload not set up yet"

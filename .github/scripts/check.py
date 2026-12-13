@@ -6,7 +6,8 @@
         one theme
 
 Uses only the Python standard library. Prints every problem, exits 1 if there is one.
-The limits come from themes/schema.json, the same file HolyArrs checks against.
+The rules come from themes/schema.json, the same file HolyArrs checks against, and
+the pack limits are the ones HolyArrs uses when it installs a theme.
 """
 import json
 import pathlib
@@ -19,23 +20,61 @@ cards = root / "docs/assets/cards"
 schema = json.loads((themes / "schema.json").read_text(encoding="utf-8"))
 
 KB = 1024
-# Pictures and video in themes/<id>/, and the two cards per theme.
-ASSET_CAPS = {".webp": 256 * KB, ".mp4": 2048 * KB}
+# HolyArrs' pack limits (theme_packs.go): per file by kind, 40 files, 4 MB unpacked.
+ASSET_CAPS = {"webp": 512 * KB, "avif": 512 * KB, "png": 512 * KB, "mp4": 2048 * KB, "webm": 2048 * KB,
+              "woff2": 256 * KB, "ogg": 2048 * KB}
+PACK_FILES = 40
+PACK_TOTAL = 4096 * KB
 CARD_CAP = 32 * KB
-COLOUR_RE = re.compile(r"^(#[0-9a-fA-F]{3,8}|rgba?\([^()]{1,60}\))$")
-SECTIONS = {"type", "shape", "effects"}
-TOP = {"format", "id", "name", "author", "version", "light", "dark", *SECTIONS}
+COLOUR_RE = re.compile(r"^(#[0-9a-fA-F]{3,8}|(rgb|hsl)a?\([^()]{1,60}\))$")
+ASSET_RE = re.compile(r"^([a-z0-9][a-z0-9-]{0,31}/)?[a-z0-9][a-z0-9_-]{0,63}\.([a-z0-9]{2,5})$")
+DIR_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}/$")
+VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
+FIXED = ("type", "shape", "effects")
+TOP = {"format", "id", "name", "author", "version", "description", "contact", "light", "dark", "overrides",
+       *FIXED, *schema["sections"]}
 
 
-def allowed(rule, value):
-    """A rule is a list of choices, a [min, max, default] number range, or a fixed value."""
+def is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def allowed(rule, value, used):
+    """A rule is a list of choices, a [min, max, default] range, a switch, or a kind of value."""
     if isinstance(rule, list):
-        if len(rule) == 3 and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in rule):
-            return isinstance(value, (int, float)) and not isinstance(value, bool) and rule[0] <= value <= rule[1]
+        if len(rule) == 3 and all(is_num(x) for x in rule):
+            return is_num(value) and rule[0] <= value <= rule[1]
         return value in rule
     if isinstance(rule, bool):
         return isinstance(value, bool)
-    return value == rule
+    if not isinstance(value, str):
+        return False
+    if rule == "colour":
+        return bool(COLOUR_RE.match(value.strip()))
+    if rule == "dir":
+        used.append(value)
+        return bool(DIR_RE.match(value))
+    if rule.startswith("text:"):
+        return 0 < len(value) <= int(rule[5:])
+    if rule.startswith("asset:"):
+        m = ASSET_RE.match(value)
+        used.append(value)
+        return bool(m) and m.group(2) in schema["assets"][rule[6:]]
+    return False
+
+
+def check_block(say, where, rules, block, used):
+    if not isinstance(block, dict):
+        say(f"{where} must be an object")
+        return
+    for k, v in block.items():
+        rule = rules.get(k)
+        if rule is None:
+            say(f"{where}: unknown key {k!r}")
+        elif isinstance(rule, dict):
+            check_block(say, f"{where}.{k}", rule, v, used)
+        elif not allowed(rule, v, used):
+            say(f"{where}.{k} = {v!r} is not allowed (see themes/schema.json)")
 
 
 def check_theme(path):
@@ -65,6 +104,8 @@ def check_theme(path):
         v = t.get(key)
         if not isinstance(v, str) or not v.strip() or len(v) > cap:
             say(f"{key} must be text, 1 to {cap} characters")
+    if isinstance(t.get("version"), str) and not VERSION_RE.match(t["version"]):
+        say("version must be three numbers, like 1.0.0 (the list and the pack use it)")
     for mode in ("light", "dark"):
         pal = t.get(mode)
         if not isinstance(pal, dict):
@@ -75,37 +116,71 @@ def check_theme(path):
         for k in schema["palette"]:
             if k in pal and not (isinstance(pal[k], str) and COLOUR_RE.match(pal[k].strip())):
                 say(f"{mode}.{k} is not a colour")
-    for sec in SECTIONS:
-        val = t.get(sec)
-        if val is None:
-            continue
-        if not isinstance(val, dict):
-            say(f"{sec} must be an object")
-            continue
-        rules = schema[sec]
-        for k, v in val.items():
-            if k not in rules:
-                say(f"{sec}: unknown key {k!r}")
-            elif not allowed(rules[k], v):
-                say(f"{sec}.{k} = {v!r} is not allowed (see themes/schema.json)")
-    if isinstance(tid, str):
-        for mode in ("light", "dark"):
-            card = cards / f"{tid}-{mode}.webp"
-            if not card.is_file():
-                say(f"card {card.relative_to(root).as_posix()} is missing")
-            elif card.stat().st_size > CARD_CAP:
-                say(f"card {card.name} is {card.stat().st_size // KB} KB, the cap is {CARD_CAP // KB} KB")
-        folder = themes / tid
-        if folder.is_dir():
-            for f in sorted(folder.rglob("*")):
-                if not f.is_file():
+    used = []
+    for sec in FIXED:
+        if sec in t:
+            rules = dict(schema[sec])
+            if sec == "effects":
+                rules["tintColour"] = "colour"  # the colour for tint "custom"
+            check_block(say, sec, rules, t[sec], used)
+    for sec, rules in schema["sections"].items():
+        if sec in t:
+            check_block(say, sec, rules, t[sec], used)
+    over = t.get("overrides")
+    if over is not None:
+        if not isinstance(over, dict) or set(over) - {"light", "dark"}:
+            say("overrides holds only light and dark")
+        else:
+            for mode, block in over.items():
+                if not isinstance(block, dict):
+                    say(f"overrides.{mode} must be an object")
                     continue
-                cap = ASSET_CAPS.get(f.suffix.lower())
-                rel = f.relative_to(root).as_posix()
-                if cap is None:
-                    problems.append(f"{rel}: only .webp pictures and .mp4 video are allowed")
-                elif f.stat().st_size > cap:
-                    problems.append(f"{rel}: is {f.stat().st_size // KB} KB, the cap is {cap // KB} KB")
+                for sec, v in block.items():
+                    if sec not in schema["overridable"]:
+                        say(f"overrides.{mode}: {sec!r} can't change per mode")
+                    else:
+                        check_block(say, f"overrides.{mode}.{sec}", schema["sections"][sec], v, used)
+    if isinstance(tid, str):
+        problems += check_files(tid, used)
+    return problems
+
+
+def check_files(tid, used):
+    """The cards, and the theme's folder: every file it names is there, nothing else is."""
+    problems = []
+    for mode in ("light", "dark"):
+        card = cards / f"{tid}-{mode}.webp"
+        if not card.is_file():
+            problems.append(f"card {card.relative_to(root).as_posix()} is missing")
+        elif card.stat().st_size > CARD_CAP:
+            problems.append(f"card {card.name} is {card.stat().st_size // KB} KB, the cap is {CARD_CAP // KB} KB")
+    folder = themes / tid
+    files = sorted(f for f in folder.rglob("*") if f.is_file()) if folder.is_dir() else []
+    names = {f.relative_to(folder).as_posix() for f in files}
+    for u in used:
+        if u.endswith("/"):
+            if not any(n.startswith(u) for n in names):
+                problems.append(f"themes/{tid}.json: folder {u} is empty or missing in themes/{tid}/")
+        elif u not in names:
+            problems.append(f"themes/{tid}.json: {u} is missing from themes/{tid}/")
+    total = 0
+    for f in files:
+        rel = f.relative_to(root).as_posix()
+        name = f.relative_to(folder).as_posix()
+        size = f.stat().st_size
+        total += size
+        cap = ASSET_CAPS.get(f.suffix.lower().lstrip("."))
+        if not ASSET_RE.match(name) or cap is None:
+            problems.append(f"{rel}: not a file a theme may hold (lowercase names, one folder deep, "
+                            f"{', '.join(sorted(ASSET_CAPS))})")
+        elif size > cap:
+            problems.append(f"{rel}: is {size // KB} KB, the cap is {cap // KB} KB")
+        if not any(name == u or (u.endswith("/") and name.startswith(u)) for u in used):
+            problems.append(f"{rel}: the theme file never uses it")
+    if len(files) + 1 > PACK_FILES:
+        problems.append(f"themes/{tid}/: {len(files)} files, a pack holds up to {PACK_FILES - 1} besides the theme")
+    if total > PACK_TOTAL - schema["maxBytes"]:
+        problems.append(f"themes/{tid}/: {total // KB} KB together, a pack holds up to {PACK_TOTAL // KB} KB")
     return problems
 
 

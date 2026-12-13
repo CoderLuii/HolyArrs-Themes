@@ -1,2 +1,7 @@
 *.sh text eol=lf
 *.py text eol=lf
+*.theme binary
+*.webp binary
+*.mp4 binary
+# Packs hold the theme files byte for byte, so they keep LF everywhere.
+*.json text eol=lf

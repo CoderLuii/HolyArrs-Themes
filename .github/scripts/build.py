@@ -1,0 +1,109 @@
+"""Builds what HolyArrs downloads: one pack per theme, the list and the numbers.
+
+    python .github/scripts/build.py
+        writes list/themes/<id>-<version>.theme, list/themes.payload.json and
+        list/stats.json (new themes only; numbers already there are kept)
+    python .github/scripts/build.py --check
+        builds in memory and fails if anything in list/ is out of date
+
+A pack is a zip of theme.json and assets/<the files in themes/<id>/>. It is
+stored, not compressed, with fixed dates, so the same theme always gives the
+same bytes and the same sha256.
+
+list/themes.payload.json is the list before signing. HolyArrs reads
+list/themes.json, which is this payload wrapped with its signature by the
+signing step (see list/README.md). Nothing here signs or reads a key.
+
+Uses only the Python standard library.
+"""
+import datetime
+import hashlib
+import io
+import json
+import pathlib
+import sys
+import zipfile
+
+root = pathlib.Path(__file__).resolve().parents[2]
+themes = root / "themes"
+out = root / "list"
+# The first HolyArrs that installs theme packs.
+MIN_APP = "1.4.0"
+DATE = (2026, 1, 1, 0, 0, 0)
+
+
+def pack(tid):
+    src = themes / f"{tid}.json"
+    # LF always, so a Windows checkout builds the same bytes.
+    files = [("theme.json", src.read_bytes().replace(b"\r\n", b"\n"))]
+    folder = themes / tid
+    if folder.is_dir():
+        for f in sorted(folder.rglob("*")):
+            if f.is_file():
+                files.append(("assets/" + f.relative_to(folder).as_posix(), f.read_bytes()))
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+        for name, data in files:
+            info = zipfile.ZipInfo(name, DATE)
+            info.external_attr = 0o644 << 16
+            info.create_system = 3
+            z.writestr(info, data)
+    return buf.getvalue()
+
+
+def build(old_stats):
+    ids = sorted(p.stem for p in themes.glob("*.json") if p.name != "schema.json")
+    packs, entries = {}, []
+    for tid in ids:
+        t = json.loads((themes / f"{tid}.json").read_text(encoding="utf-8"))
+        data = pack(tid)
+        name = f"themes/{tid}-{t['version']}.theme"
+        packs[name] = data
+        entries.append({"id": tid, "version": t["version"], "sha256": hashlib.sha256(data).hexdigest(),
+                        "size": len(data), "name": t["name"], "min_app_version": MIN_APP})
+    payload = {"kind": "themes", "counter": 0, "entries": entries}
+    today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT00:00:00Z")
+    stats = {}
+    for tid in ids:
+        stats[tid] = old_stats.get(tid) or {"downloads": 0, "week": 0, "listed": today}
+    return packs, payload, stats
+
+
+def dump(obj):
+    return (json.dumps(obj, indent="\t", ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def main(args):
+    check = "--check" in args
+    pay_path, stat_path = out / "themes.payload.json", out / "stats.json"
+    old_stats = json.loads(stat_path.read_text(encoding="utf-8")) if stat_path.is_file() else {}
+    packs, payload, stats = build(old_stats)
+    # The counter goes up by one whenever the entries change; the signing step uses it as is.
+    old = json.loads(pay_path.read_text(encoding="utf-8")) if pay_path.is_file() else None
+    payload["counter"] = old["counter"] if old and old["entries"] == payload["entries"] else (old["counter"] + 1 if old else 1)
+    want = {pay_path: dump(payload), stat_path: dump(stats)}
+    want.update({out / n: b for n, b in packs.items()})
+    stale = sorted(p for p in (out / "themes").glob("*.theme") if p not in want) if (out / "themes").is_dir() else []
+    if check:
+        bad = [p.relative_to(root).as_posix() for p, b in want.items() if not p.is_file() or p.read_bytes() != b]
+        bad += [f"{p.relative_to(root).as_posix()} (no theme makes it)" for p in stale]
+        for b in bad:
+            print(f"out of date: {b}")
+        if bad:
+            print("run python .github/scripts/build.py and commit list/")
+            return 1
+        print(f"list/ is up to date: {len(packs)} pack(s), {sum(map(len, packs.values())) // 1024} KB")
+        return 0
+    (out / "themes").mkdir(parents=True, exist_ok=True)
+    for p in stale:
+        p.unlink()
+    for p, b in want.items():
+        p.write_bytes(b)
+    for n, b in sorted(packs.items()):
+        print(f"{n}  {len(b) // 1024} KB")
+    print(f"counter {payload['counter']}, {sum(map(len, packs.values())) // 1024} KB in all")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

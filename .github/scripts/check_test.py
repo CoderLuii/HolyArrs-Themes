@@ -32,6 +32,12 @@ cases = {
     "radius out of range": lambda t: t["shape"].update(radius=99),
     "unknown particles": lambda t: t["effects"].update(particles="fireworks"),
     "too big": lambda t: t.update(author="y" * 9000),
+    "bad version": lambda t: t.update(version="1"),
+    "unknown section key": lambda t: t.update(surface={"sparkle": 1}),
+    "bad tint colour": lambda t: t["effects"].update(tintColour="url(x)"),
+    "missing picture": lambda t: t.update(backdrop={"light": {"image": "nope.webp"}}),
+    "font as a picture": lambda t: t.update(backdrop={"light": {"image": "x.woff2"}}),
+    "override not allowed": lambda t: t.update(overrides={"dark": {"backdrop": {}}}),
 }
 test = check.themes / f"zz-test-{tid}.json"
 for name, change in cases.items():

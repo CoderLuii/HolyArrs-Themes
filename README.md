@@ -36,7 +36,7 @@ You don't need a theme. HolyArrs Default is built in and stays there.
 2. Open **Add-ons › Themes › Browse**.
 3. Pick one and press **Install**. Every theme has a light and a dark look, and you can switch between them like you always could.
 
-No internet on your server? Download the theme's `.json` file here and use **Import a file** on the same page.
+No internet on your server? Download the theme's `.theme` file from [list/themes](list/themes) and use **Import a file** on the same page.
 
 <details>
 <summary><b>Questions people ask</b></summary>
@@ -54,11 +54,19 @@ No internet on your server? Download the theme's `.json` file here and use **Imp
 
 <table>
 <tr>
+<td width="50%" align="center"><a href="themes/christmas.json"><picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/cards/christmas-light.webp"><img src="docs/assets/cards/christmas-dark.webp" width="100%" alt="Christmas theme"></picture></a><br><b>Christmas</b><br><sub>Snow, a Santa hat on the logo and a winter picture.</sub></td>
+<td width="50%" align="center"><a href="themes/glass.json"><picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/cards/glass-light.webp"><img src="docs/assets/cards/glass-dark.webp" width="100%" alt="Glass theme"></picture></a><br><b>Glass</b><br><sub>Frosted panels over a soft picture.</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center"><a href="themes/matrix.json"><picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/cards/matrix-light.webp"><img src="docs/assets/cards/matrix-dark.webp" width="100%" alt="Matrix theme"></picture></a><br><b>Matrix</b><br><sub>Green code rain on black.</sub></td>
+<td width="50%" align="center"><a href="themes/ocean.json"><picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/cards/ocean-light.webp"><img src="docs/assets/cards/ocean-dark.webp" width="100%" alt="Ocean theme"></picture></a><br><b>Ocean</b><br><sub>An aquarium with fish drifting past, and a calm video.</sub></td>
+</tr>
+<tr>
 <td width="50%" align="center"><a href="themes/retro.json"><picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/cards/retro-light.webp"><img src="docs/assets/cards/retro-dark.webp" width="100%" alt="Retro theme"></picture></a><br><b>Retro</b><br><sub>Square corners, hard shadows and classic controls.</sub></td>
 </tr>
 </table>
 
-More themes are on the way. They show up here as they're finished.
+More themes show up here as they're finished.
 
 <sub>The picture follows your GitHub light or dark setting. Every theme has both.</sub>
 
@@ -81,9 +89,12 @@ Pictures and video are optional:
 
 | | Format | Up to |
 |---|---|---|
-| Background picture | WebP | 256 KB each, one for light and one for dark |
-| Background video | MP4, no sound | 2 MB each, one for light and one for dark |
+| Background picture | WebP, AVIF or PNG | 512 KB each, for light and dark, plus an optional phone picture |
+| Background video | MP4 or WebM, no sound | 2 MB each, for light and dark |
+| Particle pictures | WebP, in one folder (the fish tank uses this) | 512 KB each |
 | Card preview | WebP | 32 KB each, light and dark |
+
+A theme and its files together stay under 4 MB and 40 files.
 
 <a id="make"></a>
 ## 🛠️ Make your own theme
@@ -99,11 +110,12 @@ Read https://holyarrs.com/ai/theme.md and make me a HolyArrs theme. My idea: ...
 To list your theme here:
 
 1. Fork this repo.
-2. Add `themes/<id>.json`. The id is lowercase letters, numbers and dashes, up to 40 characters.
-3. Add your pictures or video, if any, in `themes/<id>/`.
+2. Add `themes/<id>.json`. The id is lowercase letters, numbers and dashes, up to 40 characters. `version` is three numbers, like `1.0.0`.
+3. Add your pictures or video, if any, in `themes/<id>/`, named the way your theme file names them.
 4. Add `docs/assets/cards/<id>-light.webp` and `<id>-dark.webp`, 1440 by 900 shots of HolyArrs Home with your theme on, saved small.
 5. Run `python .github/scripts/check.py`. It checks the file against the schema, the 8 KB cap and the picture sizes. The same check runs on every pull request.
-6. Open one pull request. We try it in light and dark before we merge.
+6. Run `python .github/scripts/build.py`. It packs every theme into `list/` and updates the list HolyArrs downloads. Commit `list/` too.
+7. Open one pull request. We try it in light and dark before we merge.
 
 A new version of your theme is a new pull request that raises `version`.
 
@@ -135,6 +147,8 @@ A theme's name stays as you write it. Everything else HolyArrs shows around it i
 ```
 themes/             one <id>.json per theme, an optional <id>/ folder for its
                     pictures and video, and schema.json (the file format)
+list/               what HolyArrs downloads, built from themes/: one .theme
+                    pack per theme, the list and stats.json
 docs/assets/        the cover and the preview cards
 .github/            the guide for adding a theme, the report form and the
                     check that runs on every pull request
