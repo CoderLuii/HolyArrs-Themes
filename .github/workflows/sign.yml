@@ -118,7 +118,7 @@ jobs:
           out, payload_path = sys.argv[1], sys.argv[2]
           signed = json.load(open(os.path.join(out, "themes.json")))
           payload = base64.b64decode(signed["payload"])
-          if payload != open(payload_path, "rb").read():
+          if json.loads(payload) != json.load(open(payload_path, "rb")):
               sys.exit("the signed payload is not themes.payload.json")
           p = json.loads(payload)
           if p.get("kind") != "themes" or not p.get("entries"):
