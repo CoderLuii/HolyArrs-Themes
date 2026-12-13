@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # R2 steps for themes.holyarrs.com (bucket holyarrs-themes), same shape as the plugins site.
-#   live.sh upload DIR   new pack files first (never overwritten), then stats.json
+#   live.sh upload DIR   new pack files first (never overwritten; ones already live must match), then stats.json
 #                        (only when absent: it is kept by its own counter job), then themes.json last
 #   live.sh check DIR    read the live themes.json back and compare with DIR
 # Needs AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, R2_ACCOUNT_ID for upload.
@@ -21,7 +21,12 @@ upload)
         --cache-control "public, max-age=31536000, immutable" >/dev/null 2>"$err"; then
       echo "uploaded $key"
     elif grep -q 'PreconditionFailed\|(412)' "$err"; then
-      echo "$key is already on R2; a published file never changes"; exit 1
+      # Already published: fine when it is the same file, refused when it differs.
+      if curl -fsS "$LIVE/$key" -o "$err.live" && cmp -s "$err.live" "$key"; then
+        echo "$key is already live, unchanged"
+      else
+        echo "$key is already on R2 with other bytes; a published file never changes (raise the version)"; exit 1
+      fi
     else
       echo "uploading $key failed:"; cat "$err"; exit 1
     fi

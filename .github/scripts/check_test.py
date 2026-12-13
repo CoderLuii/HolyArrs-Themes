@@ -51,5 +51,18 @@ for name, change in cases.items():
     finally:
         test.unlink()
 
+# Cards are optional (made after the merge), but one that is there must fit the cap.
+t = json.loads(json.dumps(base))
+t["id"] = test.stem
+test.write_text(json.dumps(t, indent="\t"), encoding="utf-8")
+big = check.cards / f"{test.stem}-light.webp"
+try:
+    expect("no cards", True, [p for p in check.check_theme(test) if p.startswith("card ")])
+    big.write_bytes(b"x" * (check.CARD_CAP + 1))
+    expect("card too big", False, [p for p in check.check_theme(test) if p.startswith("card ")])
+finally:
+    test.unlink()
+    big.unlink(missing_ok=True)
+
 print("ok" if not failed else f"{failed} failed")
 sys.exit(1 if failed else 0)

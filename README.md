@@ -92,7 +92,6 @@ Pictures and video are optional:
 | Background picture | WebP, AVIF or PNG | 512 KB each, for light and dark, plus an optional phone picture |
 | Background video | MP4 or WebM, no sound | 2 MB each, for light and dark |
 | Particle pictures | WebP, in one folder (the fish tank uses this) | 512 KB each |
-| Card preview | WebP | 32 KB each, light and dark |
 
 A theme and its files together stay under 4 MB and 40 files.
 
@@ -112,10 +111,10 @@ To list your theme here:
 1. Fork this repo.
 2. Add `themes/<id>.json`. The id is lowercase letters, numbers and dashes, up to 40 characters. `version` is three numbers, like `1.0.0`.
 3. Add your pictures or video, if any, in `themes/<id>/`, named the way your theme file names them.
-4. Add `docs/assets/cards/<id>-light.webp` and `<id>-dark.webp`, 1440 by 900 shots of HolyArrs Home with your theme on, saved small.
-5. Run `python .github/scripts/check.py`. It checks the file against the schema, the 8 KB cap and the picture sizes. The same check runs on every pull request.
-6. Run `python .github/scripts/build.py`. It packs every theme into `list/` and updates the list HolyArrs downloads. Commit `list/` too.
-7. Open one pull request. We try it in light and dark before we merge.
+4. Run `python .github/scripts/check.py`. It checks the file against the schema, the 8 KB cap and the picture sizes. The same check runs on every pull request.
+5. Open one pull request. HolyArrs is started with sample content and your theme, and the light and dark previews show up as a comment on the pull request. We try it in light and dark before we merge.
+
+You don't make preview pictures or touch `list/`: after the merge the previews are made again, the list is rebuilt and signed, and your theme goes live on its own.
 
 A new version of your theme is a new pull request that raises `version`.
 
@@ -149,9 +148,9 @@ themes/             one <id>.json per theme, an optional <id>/ folder for its
                     pictures and video, and schema.json (the file format)
 list/               what HolyArrs downloads, built from themes/: one .theme
                     pack per theme, the list and stats.json
-docs/assets/        the cover and the preview cards
-.github/            the guide for adding a theme, the report form and the
-                    check that runs on every pull request
+docs/assets/        the cover, and the cards and previews made after each merge
+.github/            the guide for adding a theme, the report form, the check
+                    and preview on every pull request, and the publish step
 ```
 
 </details>

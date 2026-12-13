@@ -1,6 +1,6 @@
 # Checks every theme file against themes/schema.json, the 8 KB cap and the
-# picture, video and card caps, and that list/ (the packs and the list HolyArrs
-# downloads) matches the themes, on each pull request and push.
+# picture, video and card caps, and that the packs build, on each pull request
+# and push. Cards, previews and list/ are made by publish.yml after the merge.
 # Nothing is signed or uploaded here.
 name: HolyArrs Themes - Check
 
@@ -27,5 +27,7 @@ jobs:
         run: |
           python .github/scripts/check.py
           python .github/scripts/check_test.py
-      - name: Check the packs and the list are built
-        run: python .github/scripts/build.py --check
+      # list/ is rebuilt by publish.yml after the merge, so a pull request
+      # needn't carry it; this only shows the packs build.
+      - name: Check the packs build
+        run: python .github/scripts/build.py

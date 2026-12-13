@@ -1,6 +1,6 @@
 # list/: what HolyArrs downloads
 
-Everything in this folder is built by `python .github/scripts/build.py` from `themes/`. Don't edit it by hand; the pull request check fails if it is out of date.
+Everything in this folder is built by `python .github/scripts/build.py` from `themes/`. Don't edit it by hand: after each merge publish.yml rebuilds it, commits it and signs it.
 
 HolyArrs reads these files from its theme list address (`HOLYARRS_THEME_LIST_URL`, a https folder that serves this one):
 

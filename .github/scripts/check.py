@@ -146,13 +146,14 @@ def check_theme(path):
 
 
 def check_files(tid, used):
-    """The cards, and the theme's folder: every file it names is there, nothing else is."""
+    """The cards, and the theme's folder: every file it names is there, nothing else is.
+
+    Cards are made after the merge (publish.yml), so a pull request needn't
+    bring them; any it does bring must fit the cap, and are replaced."""
     problems = []
     for mode in ("light", "dark"):
         card = cards / f"{tid}-{mode}.webp"
-        if not card.is_file():
-            problems.append(f"card {card.relative_to(root).as_posix()} is missing")
-        elif card.stat().st_size > CARD_CAP:
+        if card.is_file() and card.stat().st_size > CARD_CAP:
             problems.append(f"card {card.name} is {card.stat().st_size // KB} KB, the cap is {CARD_CAP // KB} KB")
     folder = themes / tid
     files = sorted(f for f in folder.rglob("*") if f.is_file()) if folder.is_dir() else []

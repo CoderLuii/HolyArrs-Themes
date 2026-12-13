@@ -1,6 +1,7 @@
 # Signs list/themes.payload.json into themes.json with the theme signing key,
 # checks the signed list the way HolyArrs does, and shreds the key.
 # Then uploads to themes.holyarrs.com (R2 bucket holyarrs-themes) and checks the live list.
+# publish.yml runs it after each merge; running it by hand is the fallback.
 name: HolyArrs Themes - Sign the list
 
 on:
@@ -8,6 +9,15 @@ on:
     inputs:
       app_ref:
         description: HolyArrs release tag (for example 1.4.0) or a full commit on HolyArrs main or a release/* branch, for the signing tool and the pinned keys
+        required: true
+  workflow_call:
+    inputs:
+      app_ref:
+        type: string
+        required: true
+      list_ref:
+        description: the commit on main to sign (publish.yml's own commit)
+        type: string
         required: true
 
 permissions:
@@ -59,7 +69,7 @@ jobs:
       - name: Get this repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
+          ref: ${{ inputs.list_ref || 'main' }}
           path: list
           persist-credentials: false
       - name: Get the HolyArrs source
