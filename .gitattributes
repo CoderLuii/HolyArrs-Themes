@@ -3,5 +3,6 @@
 *.theme binary
 *.webp binary
 *.mp4 binary
+*.webm binary
 # Packs hold the theme files byte for byte, so they keep LF everywhere.
 *.json text eol=lf
