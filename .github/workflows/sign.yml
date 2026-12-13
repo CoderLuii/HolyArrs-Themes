@@ -1,7 +1,6 @@
 # Signs list/themes.payload.json into themes.json with the theme signing key,
 # checks the signed list the way HolyArrs does, and shreds the key.
-# Upload to themes.holyarrs.com stays off until that site exists; the step is
-# below, disabled, to match the plugins publish flow.
+# Then uploads to themes.holyarrs.com (R2 bucket holyarrs-themes) and checks the live list.
 name: HolyArrs Themes - Sign the list
 
 on:
@@ -132,12 +131,12 @@ jobs:
           print(f"OK: counter {p['counter']}, {len(p['entries'])} packs")
           PY
 
-      # Disabled until themes.holyarrs.com exists; then mirror the plugins
-      # publish flow (R2 upload, live check, recorded state).
-      - name: Upload to R2 (off until themes.holyarrs.com exists)
-        if: ${{ false }}
+      - name: Upload to R2 (themes.holyarrs.com)
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-        run: echo "upload not set up yet"
+        run: bash list/.github/scripts/live.sh upload "$RUNNER_TEMP/site"
+
+      - name: Check the live site
+        run: bash list/.github/scripts/live.sh check "$RUNNER_TEMP/site"
