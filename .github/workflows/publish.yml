@@ -8,6 +8,13 @@ on:
   push:
     branches: [main]
     paths: ["themes/**"]
+  # By hand: make the previews again for some themes (or all) and publish.
+  workflow_dispatch:
+    inputs:
+      themes:
+        description: theme ids, space separated, or all
+        required: true
+        default: all
 
 permissions:
   contents: read
@@ -41,10 +48,17 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
+          PICK: ${{ inputs.themes }}
         run: |
           cd themes
-          git cat-file -e "$BEFORE^{commit}" 2>/dev/null || BEFORE=$(git rev-list --max-parents=0 HEAD | tail -n1)
-          all=$(git diff --name-only "$BEFORE" "$AFTER" -- themes | sed -nE 's#^themes/([a-z0-9][a-z0-9-]{0,39})(\.json|/.*)$#\1#p' | grep -vx schema | sort -u | tr '\n' ' ')
+          if [ "$EVENT" = workflow_dispatch ]; then
+            [ "$PICK" = all ] && PICK=$(ls themes/*.json | sed -nE 's#^themes/(.*)\.json$#\1#p' | grep -vx schema)
+            all=$(for id in $PICK; do [[ "$id" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]] && echo "$id"; done | sort -u | tr '\n' ' ')
+          else
+            git cat-file -e "$BEFORE^{commit}" 2>/dev/null || BEFORE=$(git rev-list --max-parents=0 HEAD | tail -n1)
+            all=$(git diff --name-only "$BEFORE" "$AFTER" -- themes | sed -nE 's#^themes/([a-z0-9][a-z0-9-]{0,39})(\.json|/.*)$#\1#p' | grep -vx schema | sort -u | tr '\n' ' ')
+          fi
           ids=; gone=
           for id in $all; do if [ -f "themes/$id.json" ]; then ids="$ids $id"; else gone="$gone $id"; fi; done
           echo "ids=${ids# }" >> "$GITHUB_OUTPUT"

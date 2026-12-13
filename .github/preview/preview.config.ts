@@ -10,7 +10,8 @@ export default defineConfig({
 	testDir: '../theme-preview',
 	fullyParallel: false,
 	workers: 1,
-	retries: 1,
+	// No retries: the first run makes the owner, so a retry could not start over.
+	retries: 0,
 	timeout: 600_000,
 	reporter: [['list']],
 	outputDir: '../../frontend/test-results/theme-preview',

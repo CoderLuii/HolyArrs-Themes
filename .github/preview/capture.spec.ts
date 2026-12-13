@@ -147,13 +147,15 @@ async function record(c: BrowserContext, p: Page, dir: string) {
 	await p.waitForTimeout(8000);
 	await cdp.send('Page.stopScreencast');
 	mkdirSync(dir, { recursive: true });
+	// A still page sends a frame only when something changes: start from a shot, and hold the last frame to 8 s.
+	if (!frames.length) frames.push({ t: 0, d: (await p.screenshot({ type: 'jpeg', quality: 92 })).toString('base64') });
 	let list = '';
 	frames.forEach((f, i) => {
 		const name = `${String(i).padStart(5, '0')}.jpg`;
 		writeFileSync(join(dir, name), Buffer.from(f.d, 'base64'));
-		const dur = i < frames.length - 1 ? frames[i + 1].t - f.t : 0.04;
+		const dur = i < frames.length - 1 ? frames[i + 1].t - f.t : Math.max(0.04, 8 - (f.t - frames[0].t));
 		list += `file '${name}'\nduration ${dur.toFixed(4)}\n`;
 	});
-	writeFileSync(join(dir, 'list.txt'), list);
-	expect(frames.length, 'screencast frames').toBeGreaterThan(10);
+	// The concat list repeats the last file so its duration counts.
+	writeFileSync(join(dir, 'list.txt'), list + `file '${String(frames.length - 1).padStart(5, '0')}.jpg'\n`);
 }
