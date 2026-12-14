@@ -24,7 +24,7 @@
 </p>
 
 > [!NOTE]
-> Themes arrive with HolyArrs 1.4.0.
+> Themes need HolyArrs 1.4.0 or newer.
 
 <a id="use"></a>
 <a id="install"></a>
@@ -54,15 +54,15 @@ No internet on your server? Download the theme's `.theme` file from [list/themes
 
 <table>
 <tr>
-<td width="50%" align="center"><a href="themes/christmas.json"><picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/cards/christmas-light.webp"><img src="docs/assets/cards/christmas-dark.webp" width="100%" alt="Christmas theme"></picture></a><br><b>Christmas</b><br><sub>Snow, a Santa hat on the logo and a winter picture.</sub></td>
-<td width="50%" align="center"><a href="themes/glass.json"><picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/cards/glass-light.webp"><img src="docs/assets/cards/glass-dark.webp" width="100%" alt="Glass theme"></picture></a><br><b>Glass</b><br><sub>Frosted panels over a soft picture.</sub></td>
+<td width="50%" align="center"><a href="themes/christmas"><picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/cards/christmas-light.webp"><img src="docs/assets/cards/christmas-dark.webp" width="100%" alt="Christmas theme"></picture></a><br><b>Christmas</b><br><sub>Snow, a Santa hat on the logo and a winter picture.</sub></td>
+<td width="50%" align="center"><a href="themes/glass"><picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/cards/glass-light.webp"><img src="docs/assets/cards/glass-dark.webp" width="100%" alt="Glass theme"></picture></a><br><b>Glass</b><br><sub>Frosted panels over a soft picture.</sub></td>
 </tr>
 <tr>
-<td width="50%" align="center"><a href="themes/matrix.json"><picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/cards/matrix-light.webp"><img src="docs/assets/cards/matrix-dark.webp" width="100%" alt="Matrix theme"></picture></a><br><b>Matrix</b><br><sub>Green code rain on black.</sub></td>
-<td width="50%" align="center"><a href="themes/ocean.json"><picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/cards/ocean-light.webp"><img src="docs/assets/cards/ocean-dark.webp" width="100%" alt="Ocean theme"></picture></a><br><b>Ocean</b><br><sub>An aquarium with fish drifting past, and a calm video.</sub></td>
+<td width="50%" align="center"><a href="themes/matrix"><picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/cards/matrix-light.webp"><img src="docs/assets/cards/matrix-dark.webp" width="100%" alt="Matrix theme"></picture></a><br><b>Matrix</b><br><sub>Green code rain on black.</sub></td>
+<td width="50%" align="center"><a href="themes/ocean"><picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/cards/ocean-light.webp"><img src="docs/assets/cards/ocean-dark.webp" width="100%" alt="Ocean theme"></picture></a><br><b>Ocean</b><br><sub>An aquarium with fish drifting past, and a calm video.</sub></td>
 </tr>
 <tr>
-<td width="50%" align="center"><a href="themes/retro.json"><picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/cards/retro-light.webp"><img src="docs/assets/cards/retro-dark.webp" width="100%" alt="Retro theme"></picture></a><br><b>Retro</b><br><sub>Square corners, hard shadows and classic controls.</sub></td>
+<td width="50%" align="center"><a href="themes/retro"><picture><source media="(prefers-color-scheme: light)" srcset="docs/assets/cards/retro-light.webp"><img src="docs/assets/cards/retro-dark.webp" width="100%" alt="Retro theme"></picture></a><br><b>Retro</b><br><sub>Square corners, hard shadows and classic controls.</sub></td>
 </tr>
 </table>
 
@@ -73,7 +73,7 @@ More themes show up here as they're finished.
 <a id="what"></a>
 ## 🎨 What a theme is
 
-A theme is one small `.json` file, up to 8 KB, with an optional folder of pictures and a short video. There is no code in it, so nothing from a theme can run on your server or in your browser.
+A theme is one small `theme.json` file, up to 8 KB, with an optional `files/` folder for pictures and a short video. There is no code in it, so nothing from a theme can run on your server or in your browser.
 
 The file holds:
 
@@ -109,8 +109,8 @@ Read https://holyarrs.com/ai/theme.md and make me a HolyArrs theme. My idea: ...
 To list your theme here:
 
 1. Fork this repo.
-2. Add `themes/<id>.json`. The id is lowercase letters, numbers and dashes, up to 40 characters. `version` is three numbers, like `1.0.0`.
-3. Add your pictures or video, if any, in `themes/<id>/`, named the way your theme file names them.
+2. Add your theme as `themes/<id>/theme.json`. The id is lowercase letters, numbers and dashes, up to 40 characters. `version` is three numbers, like `1.0.0`.
+3. Add your pictures or video, if any, in `themes/<id>/files/`, named the way your theme file names them.
 4. Run `python .github/scripts/check.py`. It checks the file against the schema, the 8 KB cap and the picture sizes. The same check runs on every pull request.
 5. Open one pull request. HolyArrs is started with sample content and your theme, and the light and dark previews show up as a comment on the pull request. We try it in light and dark before we merge.
 
@@ -144,11 +144,11 @@ A theme's name stays as you write it. Everything else HolyArrs shows around it i
 <summary><b>What's in here</b></summary>
 
 ```
-themes/             one <id>.json per theme, an optional <id>/ folder for its
-                    pictures and video, and schema.json (the file format)
+themes/             one folder per theme: theme.json, and files/ for its
+                    pictures and video. schema.json is the file format
 list/               what HolyArrs downloads, built from themes/: one .theme
                     pack per theme, the list and stats.json
-docs/assets/        the cover, and the cards and previews made after each merge
+docs/assets/        the cover, and the cards made after each merge
 .github/            the guide for adding a theme, the report form, the check
                     and preview on every pull request, and the publish step
 ```

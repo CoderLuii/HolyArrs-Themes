@@ -7,9 +7,9 @@
 
 ## Checklist
 
-- [ ] One file `themes/<id>.json`, 8 KB or less, made with the editor or copied from a file in `themes/`
+- [ ] One folder `themes/<id>/` with a `theme.json`, 8 KB or less, made with the editor or copied from a theme in `themes/`
 - [ ] Imported with **Import a file** in HolyArrs 1.4.0 or newer and checked in light and dark
-- [ ] Pictures are WebP up to 256 KB, video is MP4 without sound up to 2 MB
+- [ ] Pictures or video, if any, are in `themes/<id>/files/`: pictures up to 512 KB each, video without sound up to 2 MB each
 - [ ] `python .github/scripts/check.py` passed
 - [ ] Everything in it is mine to share
 

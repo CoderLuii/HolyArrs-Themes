@@ -6,7 +6,7 @@
     python .github/scripts/build.py --check
         builds in memory and fails if anything in list/ is out of date
 
-A pack is a zip of theme.json and assets/<the files in themes/<id>/>. It is
+A pack is a zip of theme.json and assets/<the files in themes/<id>/files/>. It is
 stored, not compressed, with fixed dates, so the same theme always gives the
 same bytes and the same sha256.
 
@@ -33,10 +33,10 @@ DATE = (2026, 1, 1, 0, 0, 0)
 
 
 def pack(tid):
-    src = themes / f"{tid}.json"
+    src = themes / tid / "theme.json"
     # LF always, so a Windows checkout builds the same bytes.
     files = [("theme.json", src.read_bytes().replace(b"\r\n", b"\n"))]
-    folder = themes / tid
+    folder = themes / tid / "files"
     if folder.is_dir():
         for f in sorted(folder.rglob("*")):
             if f.is_file():
@@ -52,10 +52,10 @@ def pack(tid):
 
 
 def build(old_stats):
-    ids = sorted(p.stem for p in themes.glob("*.json") if p.name != "schema.json")
+    ids = sorted(p.parent.name for p in themes.glob("*/theme.json"))
     packs, entries = {}, []
     for tid in ids:
-        t = json.loads((themes / f"{tid}.json").read_text(encoding="utf-8"))
+        t = json.loads((themes / tid / "theme.json").read_text(encoding="utf-8"))
         data = pack(tid)
         name = f"themes/{tid}-{t['version']}.theme"
         packs[name] = data

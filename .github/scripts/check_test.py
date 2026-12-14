@@ -1,6 +1,7 @@
 """Tests for check.py: the real themes pass, and broken copies fail."""
 import json
 import pathlib
+import shutil
 import sys
 
 here = pathlib.Path(__file__).resolve().parent
@@ -17,11 +18,12 @@ def expect(name, ok, problems):
         print(f"FAIL {name}: {problems}")
 
 
-real = sorted(p for p in check.themes.glob("*.json") if p.name != "schema.json")
+real = sorted(check.themes.glob("*/theme.json"))
 for p in real:
-    expect(p.name, True, check.check_theme(p))
+    expect(p.parent.name, True, check.check_theme(p))
 
-base = json.loads(real[0].read_text(encoding="utf-8"))
+# Retro has no pictures, so a broken copy fails only for what the case breaks.
+base = json.loads((check.themes / "retro/theme.json").read_text(encoding="utf-8"))
 tid = base["id"]
 cases = {
     "unknown key": lambda t: t.update(extra=1),
@@ -39,10 +41,12 @@ cases = {
     "font as a picture": lambda t: t.update(backdrop={"light": {"image": "x.woff2"}}),
     "override not allowed": lambda t: t.update(overrides={"dark": {"backdrop": {}}}),
 }
-test = check.themes / f"zz-test-{tid}.json"
+home = check.themes / f"zz-test-{tid}"
+test = home / "theme.json"
+home.mkdir()
 for name, change in cases.items():
     t = json.loads(json.dumps(base))
-    t["id"] = test.stem
+    t["id"] = home.name
     change(t)
     test.write_text(json.dumps(t, indent="\t"), encoding="utf-8")
     try:
@@ -53,16 +57,37 @@ for name, change in cases.items():
 
 # Cards are optional (made after the merge), but one that is there must fit the cap.
 t = json.loads(json.dumps(base))
-t["id"] = test.stem
+t["id"] = home.name
 test.write_text(json.dumps(t, indent="\t"), encoding="utf-8")
-big = check.cards / f"{test.stem}-light.webp"
+big = check.cards / f"{home.name}-light.webp"
 try:
     expect("no cards", True, [p for p in check.check_theme(test) if p.startswith("card ")])
     big.write_bytes(b"x" * (check.CARD_CAP + 1))
     expect("card too big", False, [p for p in check.check_theme(test) if p.startswith("card ")])
+    big.unlink()
+    expect("good copy", True, check.check_theme(test))
+    # A picture next to theme.json, where it would be left out of the pack.
+    stray = home / "light.webp"
+    stray.write_bytes(b"x")
+    expect("picture outside files/", False, check.check_theme(test))
+    stray.unlink()
+    try:
+        (home / "files").symlink_to(check.themes / "ocean/files", target_is_directory=True)
+    except OSError:
+        print("links not tested: this system can't make them")
+    else:
+        expect("linked folder", False, [p for p in check.check_theme(test) if "is a link" in p])
+        (home / "files").unlink()
+    # The layout before one folder per theme.
+    old = check.themes / "zz-test-old.json"
+    old.write_text("{}", encoding="utf-8")
+    try:
+        expect("theme outside a folder", False, check.main([]))
+    finally:
+        old.unlink()
 finally:
-    test.unlink()
     big.unlink(missing_ok=True)
+    shutil.rmtree(home)
 
 print("ok" if not failed else f"{failed} failed")
 sys.exit(1 if failed else 0)

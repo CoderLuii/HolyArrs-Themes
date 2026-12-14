@@ -1,6 +1,6 @@
 # Checks every theme file against themes/schema.json, the 8 KB cap and the
 # picture, video and card caps, and that the packs build, on each pull request
-# and push. Cards, previews and list/ are made by publish.yml after the merge.
+# and push. Cards and list/ are made by publish.yml after the merge.
 # Nothing is signed or uploaded here.
 name: HolyArrs Themes - Check
 

@@ -1,5 +1,6 @@
 # After a merge: makes the previews for the themes that changed, rebuilds
-# list/ and commits both to main, then signs and uploads the list
+# list/ and commits it with the README cards to main (the full photos and loops
+# stay a run artifact, they are too big for git), then signs and uploads the list
 # (sign.yml, in the theme-signing environment) and checks the live list.
 # Nobody needs to do anything after a merge; sign.yml by hand is the fallback.
 name: HolyArrs Themes - Publish
@@ -53,14 +54,14 @@ jobs:
         run: |
           cd themes
           if [ "$EVENT" = workflow_dispatch ]; then
-            [ "$PICK" = all ] && PICK=$(ls themes/*.json | sed -nE 's#^themes/(.*)\.json$#\1#p' | grep -vx schema)
+            [ "$PICK" = all ] && PICK=$(ls themes/*/theme.json | sed -nE 's#^themes/(.*)/theme\.json$#\1#p')
             all=$(for id in $PICK; do [[ "$id" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]] && echo "$id"; done | sort -u | tr '\n' ' ')
           else
             git cat-file -e "$BEFORE^{commit}" 2>/dev/null || BEFORE=$(git rev-list --max-parents=0 HEAD | tail -n1)
-            all=$(git diff --name-only "$BEFORE" "$AFTER" -- themes | sed -nE 's#^themes/([a-z0-9][a-z0-9-]{0,39})(\.json|/.*)$#\1#p' | grep -vx schema | sort -u | tr '\n' ' ')
+            all=$(git diff --name-only "$BEFORE" "$AFTER" -- themes | sed -nE 's#^themes/([a-z0-9][a-z0-9-]{0,39})/.*$#\1#p' | sort -u | tr '\n' ' ')
           fi
           ids=; gone=
-          for id in $all; do if [ -f "themes/$id.json" ]; then ids="$ids $id"; else gone="$gone $id"; fi; done
+          for id in $all; do if [ -f "themes/$id/theme.json" ]; then ids="$ids $id"; else gone="$gone $id"; fi; done
           echo "ids=${ids# }" >> "$GITHUB_OUTPUT"
           echo "gone=${gone# }" >> "$GITHUB_OUTPUT"
           echo "changed: ${ids:- none}; removed: ${gone:- none}"
@@ -104,7 +105,7 @@ jobs:
         with:
           name: publish-previews
           path: out/
-          retention-days: 7
+          retention-days: 90
           if-no-files-found: error
 
   # Only puts the files in place, rebuilds list/ (standard-library Python from main) and commits. No npm, no rendering.
@@ -126,29 +127,27 @@ jobs:
         with:
           name: publish-previews
           path: out
-      - name: Put the previews in place and rebuild list/
+      - name: Put the cards in place and rebuild list/
         env:
           IDS: ${{ needs.capture.outputs.ids }}
           GONE: ${{ needs.capture.outputs.gone }}
         run: |
           cd themes
           # Only regular files named for a theme changed in this push are taken from the artifact.
-          for f in ../out/cards/* ../out/previews/*; do
+          for f in ../out/cards/*; do
             [ -e "$f" ] || [ -L "$f" ] || continue
             n=$(basename "$f")
             [ -f "$f" ] && [ ! -L "$f" ] || { echo "not a regular file: $n"; exit 1; }
-            [[ "$n" =~ ^([a-z0-9][a-z0-9-]{0,39})-(light|dark)(-closeup)?(\.2x|\.poster)?\.(webp|mp4|webm)$ ]] || { echo "unexpected file $n"; exit 1; }
+            [[ "$n" =~ ^([a-z0-9][a-z0-9-]{0,39})-(light|dark)\.webp$ ]] || { echo "unexpected file $n"; exit 1; }
             [[ " $IDS " == *" ${BASH_REMATCH[1]} "* ]] || { echo "$n is not for a theme changed in this push"; exit 1; }
           done
           # Ours replace whatever the pull request brought; removed themes lose theirs.
           for id in $IDS $GONE; do
             rm -f docs/assets/cards/"$id"-light.webp docs/assets/cards/"$id"-dark.webp
-            find docs/assets/previews -maxdepth 1 -type f -regextype posix-extended -regex ".*/$id-(light|dark)(-closeup)?(\.2x|\.poster)?\.(webp|mp4|webm)" -delete
           done
           for id in $IDS; do
             for m in light dark; do
               cp -- "../out/cards/$id-$m.webp" docs/assets/cards/
-              find ../out/previews -maxdepth 1 -type f -regextype posix-extended -regex ".*/$id-$m(-closeup)?(\.2x|\.poster)?\.(webp|mp4|webm)" -exec cp -- {} docs/assets/previews/ \;
             done
           done
           python3 .github/scripts/build.py
@@ -165,8 +164,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A docs/assets list
           if ! git diff --cached --quiet; then
-            git commit -q -m "Previews and list: ${IDS:-}${GONE:+ (removed: $GONE)}"
-            # Another merge may have landed meanwhile; previews and list/ are per theme, so a rebase is clean.
+            git commit -q -m "Cards and list: ${IDS:-}${GONE:+ (removed: $GONE)}"
+            # Another merge may have landed meanwhile; cards and list/ are per theme, so a rebase is clean.
             for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep 5; done
           fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"

@@ -2,7 +2,7 @@
 
     python .github/scripts/check.py
         every theme in themes/ (what the pull request check runs)
-    python .github/scripts/check.py themes/<id>.json
+    python .github/scripts/check.py themes/<id>
         one theme
 
 Uses only the Python standard library. Prints every problem, exits 1 if there is one.
@@ -98,8 +98,8 @@ def check_theme(path):
     tid = t.get("id")
     if not isinstance(tid, str) or not re.match(schema["idPattern"], tid):
         say("id must be lowercase letters, numbers and dashes, up to 40 characters")
-    elif tid != path.stem:
-        say(f"id {tid!r} must match the file name")
+    elif tid != path.parent.name:
+        say(f"id {tid!r} must match the folder name")
     for key, cap in (("name", schema["nameMax"]), ("author", schema["authorMax"]), ("version", schema["versionMax"])):
         v = t.get(key)
         if not isinstance(v, str) or not v.strip() or len(v) > cap:
@@ -141,12 +141,12 @@ def check_theme(path):
                     else:
                         check_block(say, f"overrides.{mode}.{sec}", schema["sections"][sec], v, used)
     if isinstance(tid, str):
-        problems += check_files(tid, used)
+        problems += check_files(tid, path.parent, used)
     return problems
 
 
-def check_files(tid, used):
-    """The cards, and the theme's folder: every file it names is there, nothing else is.
+def check_files(tid, home, used):
+    """The cards, and the theme's files/ folder: every file it names is there, nothing else is.
 
     Cards are made after the merge (publish.yml), so a pull request needn't
     bring them; any it does bring must fit the cap, and are replaced."""
@@ -155,15 +155,23 @@ def check_files(tid, used):
         card = cards / f"{tid}-{mode}.webp"
         if card.is_file() and card.stat().st_size > CARD_CAP:
             problems.append(f"card {card.name} is {card.stat().st_size // KB} KB, the cap is {CARD_CAP // KB} KB")
-    folder = themes / tid
+    where = home.relative_to(root).as_posix()
+    # A link could put a file from outside the theme into the pack.
+    links = [x for x in (home, *sorted(home.rglob("*"))) if x.is_symlink()]
+    if links:
+        return [f"{x.relative_to(root).as_posix()}: is a link; send the file itself" for x in links]
+    for f in sorted(home.iterdir()):
+        if f.name not in ("theme.json", "files"):
+            problems.append(f"{where}/{f.name}: a theme's folder holds only theme.json and files/ (pictures and video go in files/)")
+    folder = home / "files"
     files = sorted(f for f in folder.rglob("*") if f.is_file()) if folder.is_dir() else []
     names = {f.relative_to(folder).as_posix() for f in files}
     for u in used:
         if u.endswith("/"):
             if not any(n.startswith(u) for n in names):
-                problems.append(f"themes/{tid}.json: folder {u} is empty or missing in themes/{tid}/")
+                problems.append(f"{where}/theme.json: folder {u} is empty or missing in {where}/files/")
         elif u not in names:
-            problems.append(f"themes/{tid}.json: {u} is missing from themes/{tid}/")
+            problems.append(f"{where}/theme.json: {u} is missing from {where}/files/")
     total = 0
     for f in files:
         rel = f.relative_to(root).as_posix()
@@ -179,26 +187,28 @@ def check_files(tid, used):
         if not any(name == u or (u.endswith("/") and name.startswith(u)) for u in used):
             problems.append(f"{rel}: the theme file never uses it")
     if len(files) + 1 > PACK_FILES:
-        problems.append(f"themes/{tid}/: {len(files)} files, a pack holds up to {PACK_FILES - 1} besides the theme")
+        problems.append(f"{where}/files/: {len(files)} files, a pack holds up to {PACK_FILES - 1} besides the theme")
     if total > PACK_TOTAL - schema["maxBytes"]:
-        problems.append(f"themes/{tid}/: {total // KB} KB together, a pack holds up to {PACK_TOTAL // KB} KB")
+        problems.append(f"{where}/files/: {total // KB} KB together, a pack holds up to {PACK_TOTAL // KB} KB")
     return problems
 
 
 def main(args):
     if args:
-        paths = [pathlib.Path(a).resolve() for a in args]
+        paths = [p / "theme.json" if p.is_dir() else p for p in (pathlib.Path(a).resolve() for a in args)]
     else:
-        paths = sorted(p for p in themes.glob("*.json") if p.name != "schema.json")
+        paths = sorted(themes.glob("*/theme.json"))
     problems = []
     for p in paths:
         problems += check_theme(p)
     # Folders and cards that belong to no theme.
     if not args:
-        ids = {p.stem for p in paths}
-        for d in sorted(x for x in themes.iterdir() if x.is_dir()):
-            if d.name not in ids:
-                problems.append(f"themes/{d.name}/: no themes/{d.name}.json for this folder")
+        ids = {p.parent.name for p in paths}
+        for x in sorted(themes.iterdir()):
+            if x.is_dir() and x.name not in ids:
+                problems.append(f"themes/{x.name}/: no theme.json in this folder")
+            elif x.is_file() and x.name != "schema.json":
+                problems.append(f"themes/{x.name}: a theme is a folder, themes/<id>/theme.json")
         for c in sorted(cards.glob("*.webp")):
             if c.stem.rsplit("-", 1)[0] not in ids:
                 problems.append(f"docs/assets/cards/{c.name}: no theme with this id")
