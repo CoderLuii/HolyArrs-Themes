@@ -5,6 +5,9 @@
         list/stats.json (new themes only; numbers already there are kept)
     python .github/scripts/build.py --check
         builds in memory and fails if anything in list/ is out of date
+    python .github/scripts/build.py --published <file>
+        first compares with the list already published (the themes.payload.json
+        on main) and fails if a theme changed but its version did not
 
 A pack is a zip of theme.json and assets/<the files in themes/<id>/files/>. It is
 stored, not compressed, with fixed dates, so the same theme always gives the
@@ -69,6 +72,14 @@ def build(old_stats):
     return packs, payload, stats
 
 
+def unraised(payload, published):
+    """A message per theme whose pack differs from the published one with the same version."""
+    old = {(e["id"], e["version"]): e["sha256"] for e in published["entries"]}
+    return [f"themes/{e['id']}/ changed, but its version is still {e['version']}, which is already published "
+            f"and can't change. Raise \"version\" in themes/{e['id']}/theme.json."
+            for e in payload["entries"] if old.get((e["id"], e["version"]), e["sha256"]) != e["sha256"]]
+
+
 def dump(obj):
     return (json.dumps(obj, indent="\t", ensure_ascii=False) + "\n").encode("utf-8")
 
@@ -78,6 +89,13 @@ def main(args):
     pay_path, stat_path = out / "themes.payload.json", out / "stats.json"
     old_stats = json.loads(stat_path.read_text(encoding="utf-8")) if stat_path.is_file() else {}
     packs, payload, stats = build(old_stats)
+    if "--published" in args:
+        published = json.loads(pathlib.Path(args[args.index("--published") + 1]).read_text(encoding="utf-8"))
+        problems = unraised(payload, published)
+        for p in problems:
+            print(p)
+        if problems:
+            return 1
     # The counter goes up by one whenever the entries change; the signing step uses it as is.
     old = json.loads(pay_path.read_text(encoding="utf-8")) if pay_path.is_file() else None
     payload["counter"] = old["counter"] if old and old["entries"] == payload["entries"] else (old["counter"] + 1 if old else 1)

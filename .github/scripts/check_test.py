@@ -1,11 +1,13 @@
-"""Tests for check.py: the real themes pass, and broken copies fail."""
+"""Tests for check.py and build.py: the real themes pass, and broken copies fail."""
 import json
 import pathlib
 import shutil
 import sys
+import tempfile
 
 here = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(here))
+import build  # noqa: E402
 import check  # noqa: E402
 
 failed = 0
@@ -66,6 +68,24 @@ try:
     expect("card too big", False, [p for p in check.check_theme(test) if p.startswith("card ")])
     big.unlink()
     expect("good copy", True, check.check_theme(test))
+    # A published version never changes: an edit needs a higher version.
+    unraised = lambda published: [p for p in build.unraised(build.build({})[1], published) if home.name in p]
+    before = build.build({})[1]
+    new = {"entries": [e for e in before["entries"] if e["id"] != home.name]}
+    expect("brand new theme", True, unraised(new))
+    expect("unchanged theme", True, unraised(before))
+    t["author"] = "Someone else"
+    test.write_text(json.dumps(t, indent="\t"), encoding="utf-8")
+    expect("edit, same version", False, unraised(before))
+    with tempfile.TemporaryDirectory() as tmp:
+        listed = pathlib.Path(tmp) / "published.json"
+        listed.write_bytes(build.dump(before))
+        # Stops before it writes anything to list/.
+        expect("build refuses the edit", False, build.main(["--published", str(listed)]))
+        expect("nothing built", True, list((build.out / "themes").glob(f"{home.name}-*")))
+    t["version"] = "99.0.0"
+    test.write_text(json.dumps(t, indent="\t"), encoding="utf-8")
+    expect("edit, higher version", True, unraised(before))
     # A picture next to theme.json, where it would be left out of the pack.
     stray = home / "light.webp"
     stray.write_bytes(b"x")
